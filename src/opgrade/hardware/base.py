@@ -6,8 +6,9 @@ driver. Every physical component gets a simulated and a real implementation.
 
 from __future__ import annotations
 
+import threading
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 import numpy as np
@@ -35,6 +36,10 @@ class Camera(ABC):
     @abstractmethod
     def capture(self) -> np.ndarray:
         """Return a full-resolution BGR uint8 image."""
+
+    def preview(self) -> np.ndarray:
+        """Quick frame for the live view (same field as capture; may skip settling frames)."""
+        return self.capture()
 
     @property
     def colour_gains(self) -> tuple[float, float, float]:
@@ -66,6 +71,8 @@ class Hardware:
     lighting: Lighting
     simulated: bool
     has_backlight: bool = False
+    # One user of the camera and lights at a time (capture, live view, calibration).
+    lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
     def close(self) -> None:
         self.lighting.off()

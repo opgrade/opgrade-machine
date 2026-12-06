@@ -71,3 +71,8 @@ a { color: var(--accent); }
 .defects .sev-major b { color: var(--danger); } .defects .sev-moderate b { color: var(--warn); }
 .toast.ok { background: var(--ok); color: #111; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--danger); padding: 14px 22px; border-radius: 10px; max-width: 90%; }
+.live { margin: 0 0 12px; background: #000; border-radius: 10px; overflow: hidden; text-align: center; }
+.live img { display: block; width: 100%; max-height: 48vh; object-fit: contain; }
+.live img:not([src]) { display: none; }
+.live figcaption { padding: 8px 12px; font-weight: 600; background: var(--panel); border-left: 6px solid var(--muted); text-align: left; }
+.live figcaption.ok { border-left-color: var(--ok); } .live figcaption.ko { border-left-color: var(--warn); }

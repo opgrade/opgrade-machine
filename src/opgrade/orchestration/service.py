@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -85,12 +86,24 @@ def _severity(points: int) -> str:
     return "minor" if points <= 1 else "moderate" if points <= 3 else "major"
 
 
+PREVIEW_WIDTH = 1014  # live view: 1/4 of the IMX477 width, enough to place the card
+PREVIEW_LIGHT_OFF_S = 4.0  # light switched off this long after the last live-view frame
+
+
+@dataclass
+class Preview:
+    jpeg: bytes
+    card_found: bool
+    message: str
+
+
 class GradingService:
     def __init__(self, settings: Settings, hardware: Hardware, rules: GradingRules) -> None:
         self.settings = settings
         self.hardware = hardware
         self.rules = rules
         self.calibration: ActiveCalibration | None = None
+        self._preview_timer: threading.Timer | None = None
 
     def set_calibration(self, calibration: ActiveCalibration | None) -> None:
         """Use this calibration for every following capture (lens correction, white balance)."""
@@ -98,15 +111,60 @@ class GradingService:
         if calibration and calibration.colour_gains:
             self.hardware.camera.set_colour_gains(calibration.colour_gains)
 
-    def _correct_lens(self, image):
+    def _correct_lens(self, image, scale: float = 1.0, full_size: tuple[int, int] | None = None):
+        """Undo the lens distortion. `scale`/`full_size`: image reduced from a full frame (live
+        view); the distortion coefficients do not depend on the scale, the focal/centre do."""
         cal = self.calibration
         if cal is None:
             return image
-        if (image.shape[1], image.shape[0]) != cal.image_size:
+        size = full_size or (image.shape[1], image.shape[0])
+        if size != cal.image_size:
             log.warning("Calibration faite en %s, image %s : correction de l'objectif ignorée.",
-                        cal.image_size, (image.shape[1], image.shape[0]))
+                        cal.image_size, size)
             return image
-        return undistort(image, cal.camera_matrix, cal.dist_coeffs)
+        matrix = np.array(cal.camera_matrix, dtype=np.float64)
+        if scale != 1.0:
+            matrix[:2] *= scale
+        return undistort(image, matrix, cal.dist_coeffs)
+
+    # -- live view -------------------------------------------------------------------------
+
+    def preview(self, card_type: CardType) -> Preview:
+        """One live-view frame (diffuse light), reduced, lens-corrected, with the detected card
+        outline. Only a placement aid: the capture redoes the full detection. With a backlit
+        tray, black-bordered cards may not be outlined here (no silhouette in the live view)."""
+        with self.hardware.lock:
+            self._cancel_preview_light()
+            if self.hardware.lighting.mode != LightingMode.DIFFUSE:
+                self.hardware.lighting.set_mode(LightingMode.DIFFUSE)
+                frame = self.hardware.camera.capture()  # throws away frames shot before the light
+            else:
+                frame = self.hardware.camera.preview()
+            # The light stays on between frames (no flicker) and goes off once the view stops.
+            self._preview_timer = threading.Timer(PREVIEW_LIGHT_OFF_S, self._preview_light_off)
+            self._preview_timer.daemon = True
+            self._preview_timer.start()
+        scale = PREVIEW_WIDTH / frame.shape[1]
+        small = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        small = self._correct_lens(small, scale=scale, full_size=(frame.shape[1], frame.shape[0]))
+        try:
+            quad = find_card_quad(small, card_type.width_mm, card_type.height_mm)
+            found, message = True, "Carte détectée : vous pouvez capturer."
+            cv2.polylines(small, [quad.astype(np.int32)], True, (80, 200, 60), 3, cv2.LINE_AA)
+        except DetectionError as exc:
+            found, message = False, str(exc)
+        ok, jpeg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        return Preview(jpeg.tobytes(), found, message)
+
+    def _cancel_preview_light(self) -> None:
+        if self._preview_timer is not None:
+            self._preview_timer.cancel()
+            self._preview_timer = None
+
+    def _preview_light_off(self) -> None:
+        with self.hardware.lock:
+            self._preview_timer = None
+            self.hardware.lighting.off()
 
     # -- helpers ---------------------------------------------------------------------------
 
@@ -138,6 +196,12 @@ class GradingService:
         """Light, shoot, find and rectify the card, check image quality, then (optionally) shoot
         the same position under `extra_lights`. Raises AcquisitionError with the operator message.
         """
+        with self.hardware.lock:
+            self._cancel_preview_light()
+            return self._acquire_locked(card_type, lighting, extra_lights)
+
+    def _acquire_locked(self, card_type: CardType, lighting: LightingMode,
+                        extra_lights: tuple[LightingMode, ...]) -> Acquisition:
         silhouette = None
         extra_raw: dict[LightingMode, np.ndarray] = {}
         try:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -227,6 +228,16 @@ def create_app(
     @app.get("/api/sessions/{session_id}", response_model=schemas.SessionOut)
     def get_session_route(session_id: int, db: Session = Depends(get_db)):
         return get_session(db, session_id)
+
+    @app.get("/api/sessions/{session_id}/preview")
+    def preview(session_id: int, db: Session = Depends(get_db)) -> dict:
+        """Live view frame to place the card (JPEG as data URL + detection status)."""
+        frame = service.preview(get_session(db, session_id).card.card_type)
+        return {
+            "image": "data:image/jpeg;base64," + base64.b64encode(frame.jpeg).decode("ascii"),
+            "card_found": frame.card_found,
+            "message": frame.message,
+        }
 
     @app.post("/api/sessions/{session_id}/capture", response_model=schemas.CaptureResult)
     def capture(session_id: int, db: Session = Depends(get_db)):

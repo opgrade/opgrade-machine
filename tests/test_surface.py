@@ -136,3 +136,21 @@ def test_raking_capture_can_be_disabled(tmp_path):
         s = run_grading(api, app, SimCardSpec(defects=DEFECTS))
     assert {c["lighting"] for c in s["captures"]} == {"diffuse", "backlight"}  # outline still kept
     assert not any(m["name"] == "surface_suggested_grade" for m in s["measurements"])
+
+
+def test_live_preview_outlines_the_card(ctx):
+    api, app = ctx
+    c = create_client(api)
+    o = create_order(api, c["id"])
+    ptype = next(t["id"] for t in api.get("/api/card-types").json() if t["code"] == "pokemon")
+    card = api.post("/api/cards", json={"client_id": c["id"], "order_id": o["id"], "card_type_id": ptype, "name": "Mew"}).json()
+    app.state.hardware.camera.table.place(SimCardSpec())
+    sid = api.post("/api/sessions", json={"card_id": card["id"]}).json()["id"]
+    frame = api.get(f"/api/sessions/{sid}/preview").json()
+    assert frame["card_found"] and frame["image"].startswith("data:image/jpeg;base64,")
+    assert app.state.hardware.lighting.mode == LightingMode.DIFFUSE  # stays on between frames
+    api.post("/api/sim/remove")
+    frame = api.get(f"/api/sessions/{sid}/preview").json()
+    assert not frame["card_found"] and "Aucune carte" in frame["message"]
+    s = api.post(f"/api/sessions/{sid}/capture").json()  # the capture still works after the live view
+    assert s["accepted"] is False and app.state.hardware.lighting.mode == LightingMode.OFF

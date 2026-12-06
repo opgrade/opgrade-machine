@@ -79,6 +79,10 @@ class PiCamera(Camera):
         self._discard(self.settings.settle_frames)
         return self._cam.capture_array("main")
 
+    def preview(self) -> np.ndarray:
+        # Live view: the light is already on between frames, no settling frames to throw away.
+        return self._cam.capture_array("main")
+
     @property
     def colour_gains(self) -> tuple[float, float, float]:
         red, blue = self._cam.capture_metadata().get("ColourGains", (1.0, 1.0))

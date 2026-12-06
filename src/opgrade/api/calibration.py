@@ -91,11 +91,12 @@ def build_router(get_db: Callable, settings: Settings, service: GradingService) 
 
     def shoot():
         """Raw frame (no lens correction) under the diffuse light."""
-        hardware.lighting.set_mode(LightingMode.DIFFUSE)
-        try:
-            return hardware.camera.capture()
-        finally:
-            hardware.lighting.off()
+        with hardware.lock:
+            hardware.lighting.set_mode(LightingMode.DIFFUSE)
+            try:
+                return hardware.camera.capture()
+            finally:
+                hardware.lighting.off()
 
     def current_run() -> CalibrationRun:
         run = runs.get("current")

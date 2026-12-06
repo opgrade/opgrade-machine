@@ -661,6 +661,39 @@ function openSession(session, message, accepted = true) {
   $("#sim-panel").hidden = !state.status.simulation;
   refreshSim();
   show("capture");
+  startLiveView();
+}
+
+// Live view while a face is expected: helps placing the card before CAPTURER.
+const LIVE_STATES = ["await_front", "await_back"];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function liveWanted() {
+  return !$("#screen-capture").hidden && state.session && LIVE_STATES.includes(state.session.state);
+}
+async function startLiveView() {
+  $("#live").hidden = !liveWanted();
+  if (state.liveRunning || !liveWanted()) return;
+  state.liveRunning = true;
+  const status = $("#live-status");
+  try {
+    while (liveWanted()) {
+      if (state.capturing) { await sleep(200); continue; }
+      try {
+        const f = await api("GET", `/api/sessions/${state.session.id}/preview`);
+        if (!liveWanted() || state.capturing) continue;
+        $("#live-img").src = f.image;
+        status.textContent = f.message;
+        status.className = f.card_found ? "ok" : "ko";
+      } catch (err) {
+        status.textContent = "Vue en direct indisponible : " + err.message;
+        status.className = "ko";
+        await sleep(1500);
+      }
+    }
+  } finally {
+    state.liveRunning = false;
+    $("#live").hidden = !liveWanted();
+  }
 }
 
 async function busy(btn, fn) {
@@ -669,8 +702,11 @@ async function busy(btn, fn) {
 }
 
 $("#btn-capture").addEventListener("click", (e) => busy(e.target, async () => {
-  const r = await api("POST", `/api/sessions/${state.session.id}/capture`);
-  openSession(r.session, r.message, r.accepted);
+  state.capturing = true;
+  try {
+    const r = await api("POST", `/api/sessions/${state.session.id}/capture`);
+    openSession(r.session, r.message, r.accepted);
+  } finally { state.capturing = false; }
 }));
 $("#btn-analyze").addEventListener("click", (e) => busy(e.target, async () => {
   openSession(await api("POST", `/api/sessions/${state.session.id}/analyze`));
