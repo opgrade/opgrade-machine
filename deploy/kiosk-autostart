@@ -5,5 +5,5 @@
 export OPGRADE_UI_SCALE="${OPGRADE_UI_SCALE:-0.8}"
 sh -c 'until curl -sf http://127.0.0.1:8000/api/status >/dev/null; do sleep 1; done; \
   $(command -v chromium-browser || command -v chromium) --kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
-  --force-device-scale-factor="$OPGRADE_UI_SCALE" \
+  --force-device-scale-factor="$OPGRADE_UI_SCALE" --ozone-platform-hint=auto \
   --overscroll-history-navigation=0 --password-store=basic http://127.0.0.1:8000/' &
