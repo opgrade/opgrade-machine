@@ -36,6 +36,7 @@ from ..data import User
 from . import auth as auth_api
 from ..calibration.store import load_active
 from . import calibration as calibration_api
+from . import learning as learning_api
 from . import customers, reports, schemas
 from .auth import client_ip, current_user, require_admin
 
@@ -59,7 +60,9 @@ def create_app(
 
     recognizer = CardRecognizer(visual_index, number_reader or NumberReader(), get_catalog)
     session_factory = init_db(make_engine(settings))
-    service = GradingService(settings, hardware, load_rules(settings.rules_path))
+    rules_path = learning_api.active_rules_path(settings)
+    service = GradingService(settings, hardware, load_rules(rules_path))
+    service.rules_path = rules_path
     with session_factory() as db:
         service.set_calibration(load_active(db))  # lens correction + white balance from the start
     policy = load_policy(settings.privacy_path)
@@ -85,6 +88,7 @@ def create_app(
     app.include_router(auth_api.build_router(get_db, settings))
     app.include_router(reports.build_router(get_db, settings))
     app.include_router(calibration_api.build_router(get_db, settings, service))
+    app.include_router(learning_api.build_router(get_db, settings, service))
 
     def get_session(db: Session, session_id: int) -> GradingSession:
         gs = db.get(GradingSession, session_id)
@@ -255,7 +259,8 @@ def create_app(
     def review(session_id: int, body: schemas.ReviewIn, request: Request, db: Session = Depends(get_db)):
         get_session(db, session_id)
         grades = {"corners": body.corners, "edges": body.edges, "surface": body.surface}
-        return service.submit_review(db, session_id, grades, body.centering_override, current_user(request).username)
+        return service.submit_review(db, session_id, grades, body.centering_override, current_user(request).username,
+                                     training_excluded=body.training_excluded)
 
     @app.post("/api/sessions/{session_id}/cancel", response_model=schemas.SessionOut)
     def cancel(session_id: int, db: Session = Depends(get_db)):

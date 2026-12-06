@@ -69,7 +69,7 @@
 
       <h2>2. Mire</h2>
       <p class="muted">Imprimer à 100 %, mesurer une case au pied à coulisse, coller sur un support rigide et plat.</p>
-      <a href="/api/calibration/board.pdf" target="_blank">Télécharger la mire (PDF)</a>
+      <a href="/api/calibration/board.pdf" data-pdf-link>Télécharger la mire (PDF)</a>
       <form id="cal-start-form" class="grid narrow">
         <label>Taille réelle d'une case (mm) <input name="square_mm" type="number" step="0.01" value="12.00" required></label>
         <button class="primary" type="submit">Démarrer une calibration</button>
@@ -113,6 +113,7 @@
       <h1>Administration</h1>
 
       <button id="btn-calibration" class="primary">Calibration de la caméra</button>
+      <button id="btn-learning" class="primary">Apprentissage</button>
 
       <h2>Comptes</h2>
       <table class="history"><thead><tr><th>Identifiant</th><th>Rôle</th><th>État</th><th></th></tr></thead>
@@ -155,6 +156,21 @@
         <tbody id="admin-audit"></tbody></table>
       <button data-go="home">Accueil</button>
     </section>
+    <!-- Apprentissage -->
+    <section id="screen-learning" class="screen" hidden>
+      <h1>Apprentissage</h1>
+      <p class="muted">Compare ce que la machine propose avec ce que décident les opérateurs (et PSA, BGS, CGC…
+        pour les cartes déjà gradées), puis propose des barèmes réajustés. Rien ne change sans votre validation.</p>
+      <p id="learning-summary"></p>
+      <table class="history"><thead><tr><th>Critère</th><th>Exemples</th><th>Accord exact</th><th>À ±1 pt</th>
+        <th>Écart moyen</th><th>Barème proposé</th></tr></thead><tbody id="learning-criteria"></tbody></table>
+      <p id="learning-reference"></p>
+      <div id="learning-proposal" class="card-info" hidden></div>
+      <button id="btn-learning-apply" class="primary" hidden>Appliquer les barèmes proposés</button>
+      <button id="btn-learning-export">Exporter le jeu de données</button>
+      <button data-go="admin">Retour à l'administration</button>
+    </section>
+
     <!-- Accueil -->
     <section id="screen-home" class="screen" hidden>
       <div id="privacy-warning" class="warning" hidden>
@@ -274,6 +290,17 @@
           <button id="btn-unidentify" type="button">Effacer</button>
         </div>
         <ul id="candidates" class="candidates"></ul>
+        <details>
+          <summary>Carte déjà gradée (PSA, BGS, CGC…) — sert à l'apprentissage</summary>
+          <div class="grid">
+            <select name="reference_company">
+              <option value="">Compagnie…</option><option>PSA</option><option>BGS</option><option>CGC</option>
+              <option>SGC</option><option>TAG</option><option value="autre">Autre</option>
+            </select>
+            <input name="reference_grade" type="number" min="1" max="10" step="0.5" placeholder="Note de référence (ex. 9 ou 9.5)">
+            <input name="reference_cert" maxlength="30" placeholder="N° de certificat (facultatif)">
+          </div>
+        </details>
         <button class="primary" type="submit">Commencer la capture</button>
       </form>
       <button data-go="order-detail">Retour à la commande</button>
@@ -324,6 +351,8 @@
         <label>Coins <select name="corners" required></select></label>
         <label>Bordures <select name="edges" required></select></label>
         <label>Surface <select name="surface" required></select></label>
+        <label class="check"><input type="checkbox" name="training_excluded">
+          <span>Essai : ne pas utiliser pour l'apprentissage <span class="muted">(capture d'essai, carte mal placée, doute…)</span></span></label>
         <button class="primary huge" type="submit">Calculer la note</button>
       </form>
     </section>
@@ -345,6 +374,15 @@
       <button id="btn-result-home" class="primary huge" data-go="home">Terminer</button>
     </section>
   </main>
+
+  <!-- Visionneuse PDF intégrée : en kiosque, un nouvel onglet n'a pas de bouton Retour. -->
+  <div id="pdf-viewer" class="pdf-viewer" hidden>
+    <div class="pdf-bar">
+      <button id="pdf-back" class="primary">← Retour</button>
+      <span id="pdf-title" class="muted"></span>
+    </div>
+    <iframe id="pdf-frame" title="Rapport PDF"></iframe>
+  </div>
 
   <div id="toast" class="toast" hidden></div>
   <script src="app.js"></script>

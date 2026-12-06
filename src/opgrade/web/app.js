@@ -44,6 +44,7 @@ function show(name) {
   if (name === "order-detail" && state.order) refreshOrder();
   if (name === "admin") loadAdmin().catch((err) => toast(err.message));
   if (name === "calibration") loadCalibration().catch((err) => toast(err.message));
+  if (name === "learning") loadLearning().catch((err) => toast(err.message));
 }
 
 // -- Comptes ----------------------------------------------------------------------------
@@ -126,6 +127,7 @@ $("#btn-admin").addEventListener("click", () => show("admin"));
 
 // -- Calibration ------------------------------------------------------------------------
 $("#btn-calibration").addEventListener("click", () => show("calibration"));
+$("#btn-learning").addEventListener("click", () => show("learning"));
 
 const pct = (v) => `${(v * 100).toFixed(1)} %`;
 
@@ -232,6 +234,7 @@ const AUDIT_LABELS = {
   password_changed: "Mot de passe changé", client_export: "Export de données client",
   client_anonymized: "Client anonymisé", retention_applied: "Conservation appliquée", card_type_created: "Type de carte ajouté",
   calibration_computed: "Calibration calculée", calibration_activated: "Calibration activée",
+  rules_updated: "Barèmes mis à jour", dataset_exported: "Jeu de données exporté",
 };
 
 async function loadAdmin() {
@@ -481,7 +484,7 @@ function renderOrder() {
     <tr><td>${esc(c.name)}${c.set_name ? ` <span class="muted">${esc(c.set_name)} ${esc(c.card_number)}</span>` : ""}</td>
       <td>${c.session_state ? STATE_LABELS[c.session_state] : "À grader"}</td>
       <td>${c.final_grade ?? "—"}${c.session_state === "completed"
-        ? ` <a href="/api/sessions/${c.session_id}/report.pdf" target="_blank">PDF</a>` : ""}</td>
+        ? ` <button class="link-pdf" data-pdf="${c.session_id}">PDF</button>` : ""}</td>
       <td>${open ? `<button data-card="${c.id}" data-session="${c.session_id ?? ""}" data-state="${c.session_state ?? ""}">
         ${c.session_state === "completed" ? "Voir" : c.session_state && c.session_state !== "cancelled" ? "Continuer" : "Grader"}</button>` : ""}</td></tr>`).join("")
     : '<tr><td colspan="4" class="muted">Aucune carte pour l\'instant.</td></tr>';
@@ -491,6 +494,8 @@ function renderOrder() {
 }
 
 $("#order-cards").addEventListener("click", (e) => busy(e.target, async () => {
+  const pdf = e.target.closest("button[data-pdf]");
+  if (pdf) return openReport(Number(pdf.dataset.pdf));
   const b = e.target.closest("button[data-card]"); if (!b) return;
   if (b.dataset.session && b.dataset.state !== "cancelled") {
     openSession(await api("GET", "/api/sessions/" + b.dataset.session));
@@ -637,6 +642,7 @@ $("#card-form").addEventListener("submit", async (e) => {
   body.client_id = state.order.client_id; body.order_id = state.order.id;
   body.card_type_id = Number(body.card_type_id);
   if (body.year) body.year = Number(body.year);
+  if (body.reference_grade) body.reference_grade = Number(body.reference_grade);
   try {
     const card = await api("POST", "/api/cards", body);
     openSession(await api("POST", "/api/sessions", { card_id: card.id }));
@@ -812,8 +818,50 @@ $("#review-form").addEventListener("submit", async (e) => {
   const f = e.target;
   const body = { corners: Number(f.corners.value), edges: Number(f.edges.value), surface: Number(f.surface.value) };
   if (f.centering_override.value) body.centering_override = Number(f.centering_override.value);
+  body.training_excluded = f.training_excluded.checked;
   try { state.session = await api("POST", `/api/sessions/${state.session.id}/review`, body); renderResult(); }
   catch (err) { toast(err.message); }
+});
+
+// -- Apprentissage ----------------------------------------------------------------------
+const pctOf = (x) => (x == null ? "—" : Math.round(x * 100) + " %");
+const signed = (x) => (x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(1));
+const stepsText = (steps) => steps.map((s) => `≤${s.max_score} pt → ${s.grade}`).join(" · ");
+
+async function loadLearning() {
+  const r = await api("GET", "/api/learning");
+  state.learning = r;
+  const ex = r.excluded;
+  $("#learning-summary").innerHTML = `<b>${r.examples}</b> gradation(s) utilisable(s) · écartées : ${ex.simulated} simulée(s),
+    ${ex.test} essai(s), ${ex.no_calibration} sans calibration. Règles actuelles : <b>${esc(r.rules_version)}</b>.
+    Il faut au moins ${r.min_examples} exemples par critère pour proposer un barème.`;
+  $("#learning-criteria").innerHTML = Object.entries(r.criteria).map(([c, e]) => {
+    const a = e.current || e.recorded;
+    return `<tr><td>${CRITERIA_LABELS[c] || c}</td><td>${a.n}</td><td>${pctOf(a.exact)}</td><td>${pctOf(a.within_1)}</td>
+      <td>${signed(a.bias)}</td><td>${e.proposal ? `${pctOf(e.proposal.agreement.exact)} exact` : "—"}</td></tr>`;
+  }).join("");
+  const ref = r.reference;
+  $("#learning-reference").textContent = ref.n
+    ? `Note finale comparée aux notes de référence (PSA, BGS, CGC…) : ${ref.n} carte(s), accord exact ${pctOf(ref.exact)},
+       à ±1 pt ${pctOf(ref.within_1)}, écart moyen ${signed(ref.bias)} (positif : la référence note plus haut).`
+    : "Aucune carte avec une note de référence pour l'instant : saisissez-la à la création de la carte.";
+  const proposals = Object.entries(r.criteria).filter(([, e]) => e.proposal);
+  $("#learning-proposal").hidden = $("#btn-learning-apply").hidden = !proposals.length;
+  $("#learning-proposal").innerHTML = `<b>Nouvelle version proposée : ${esc(r.proposed_version || "")}</b>` +
+    proposals.map(([c, e]) => `<p>${CRITERIA_LABELS[c] || c} : accord exact ${pctOf(e.current.exact)} → ${pctOf(e.proposal.agreement.exact)}<br>
+      <span class="muted">Actuel : ${stepsText(e.proposal.previous_steps)}<br>Proposé : ${stepsText(e.proposal.steps)}</span></p>`).join("");
+}
+
+$("#btn-learning-apply").addEventListener("click", (e) => busy(e.target, async () => {
+  if (!confirm("Appliquer ces barèmes ? Ils deviennent une nouvelle version des règles pour les prochaines gradations.")) return;
+  const r = await api("POST", "/api/learning/apply", { expected_version: state.learning.rules_version });
+  toast(`Règles ${r.rules_version} appliquées (remplacent ${r.previous_version}).`, "ok");
+  state.status.rules_version = r.rules_version;
+  await loadLearning();
+}));
+$("#btn-learning-export").addEventListener("click", () => {
+  // Downloaded by the browser (on the machine: ~/Téléchargements of the screen session).
+  window.location.href = "/api/learning/dataset.zip";
 });
 
 // -- Résultat ---------------------------------------------------------------------------
@@ -834,9 +882,26 @@ function renderResult() {
   show("result");
 }
 
-$("#btn-report").addEventListener("click", () => {
-  window.open(`/api/sessions/${state.session.id}/report.pdf`, "_blank");
+// In-app PDF viewer: in kiosk mode a new tab or window has no way back.
+function openPdf(url, title) {
+  $("#pdf-title").textContent = title;
+  $("#pdf-frame").src = url;
+  $("#pdf-viewer").hidden = false;
+}
+const openReport = (sessionId) => openPdf(`/api/sessions/${sessionId}/report.pdf`, "Rapport de gradation");
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-pdf-link]"); if (!a) return;
+  e.preventDefault(); openPdf(a.getAttribute("href"), a.textContent);
 });
+$("#pdf-back").addEventListener("click", async () => {
+  $("#pdf-viewer").hidden = true;
+  $("#pdf-frame").removeAttribute("src");
+  // The first report assigns the certificate number: show it on the result screen.
+  if (!$("#screen-result").hidden && state.session) {
+    try { state.session = await api("GET", "/api/sessions/" + state.session.id); renderResult(); } catch {}
+  }
+});
+$("#btn-report").addEventListener("click", () => openReport(state.session.id));
 
 $("#btn-next-card").addEventListener("click", async () => {
   await refreshOrder();

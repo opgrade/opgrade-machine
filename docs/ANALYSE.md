@@ -721,3 +721,35 @@ de carte (`corner_radius_mm`).
 blanches et argentées peu fiables pour le blanchiment ; à 10 px/mm, le blanchiment très fin
 (< 0,1 mm) échappe. Pistes : zoom des coins à résolution native, éclairage rasant pour le
 relief des coins.
+
+---
+
+## 22. Apprentissage au fil des gradations
+
+**Données** : chaque gradation enregistre déjà les photos (redressées, par éclairage), les mesures,
+les sous-notes **proposées** par la machine et celles **retenues** par l'opérateur. Ajouts :
+note de référence de la carte (compagnie PSA/BGS/CGC/SGC/TAG, note, n° de certificat) et case
+« Essai : ne pas utiliser pour l'apprentissage » à la révision.
+
+**Exemples retenus** : gradations terminées, réelles (pas simulées), faites avec une calibration
+active (les essais caméra à la main du prototype sont donc exclus d'office) et non marquées essai.
+
+**Écran Apprentissage (admin)** : par critère, accord exact, à ±1 pt et écart moyen entre la
+machine et l'opérateur ; note finale comparée à la note de référence. À partir de 20 exemples par
+critère, barème réajusté pour coins, bordures et surface : la note humaine est ajustée comme une
+fonction décroissante des points (régression isotone), chaque palier reçoit le plus grand nombre
+de points qui l'atteint encore ; un palier sans exemple au-delà n'est jamais resserré. L'écran
+montre l'accord avant/après sur les mêmes exemples.
+
+**Application** : jamais automatique. L'admin applique → nouvelle version `AAAA.MM.JJ-L<n>`
+écrite dans `data/rules/grading_rules.yaml` (l'ancienne dans `data/rules/history/`), active
+immédiatement, journalisée (`rules_updated`). Les règles livrées avec le logiciel ne sont pas
+modifiées.
+
+**Export** : zip `labels.jsonl` + images redressées, sans nom, coordonnées, commande ni opérateur
+(Loi 25), journalisé (`dataset_exported`). Base d'un futur modèle d'IA entraîné sur les photos
+(`model_version` déjà prévu dans chaque session).
+
+**Limites** : l'ajustement suit les opérateurs ; tant que peu de cartes ont une note de
+référence, il apprend leur jugement plutôt que celui de PSA/BGS/CGC. Le centrage n'est pas
+réajusté (tables de parts fixes), seulement mesuré.

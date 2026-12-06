@@ -102,6 +102,7 @@ class GradingService:
         self.settings = settings
         self.hardware = hardware
         self.rules = rules
+        self.rules_path = settings.rules_path  # file the rules come from (see api.learning)
         self.calibration: ActiveCalibration | None = None
         self._preview_timer: threading.Timer | None = None
 
@@ -449,6 +450,7 @@ class GradingService:
         operator_grades: dict[str, float],
         centering_override: float | None = None,
         operator: str | None = None,
+        training_excluded: bool = False,
     ) -> GradingSession:
         gs = self._get(db, session_id)
         if SessionState(gs.state) != SessionState.AWAIT_REVIEW:
@@ -474,6 +476,7 @@ class GradingService:
         gs.final_grade = final.grade
         gs.explanation = final.explanation
         gs.needs_review = False
+        gs.training_excluded = training_excluded
         if operator:
             gs.operator = operator
         gs.completed_at = datetime.now(timezone.utc)

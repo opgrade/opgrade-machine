@@ -141,6 +141,10 @@ class Card(Base):
     external_source: Mapped[str | None] = mapped_column(String(30))
     external_id: Mapped[str | None] = mapped_column(String(100))
     reference_image_url: Mapped[str | None] = mapped_column(String(500))
+    # Grade of a card already graded elsewhere (PSA, BGS, CGC...): the learning reference.
+    reference_company: Mapped[str | None] = mapped_column(String(20))
+    reference_grade: Mapped[float | None] = mapped_column(Float)
+    reference_cert: Mapped[str | None] = mapped_column(String(30))
     notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=_now)
 
@@ -168,6 +172,8 @@ class GradingSession(Base):
     calibration_id: Mapped[int | None] = mapped_column(ForeignKey("calibrations.id"))
     confidence: Mapped[float | None] = mapped_column(Float)
     needs_review: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Operator's choice: test session (hand-held camera, trial...) kept out of the learning data.
+    training_excluded: Mapped[bool | None] = mapped_column(Boolean, default=False)
     explanation: Mapped[list | None] = mapped_column(JSON)
     last_message: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=_now)

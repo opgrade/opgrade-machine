@@ -49,6 +49,7 @@ Variables d'environnement (préfixe `OPGRADE_`) : `OPGRADE_SIMULATION` (1/0),
 | `auth/` | Comptes et rôles (operator, admin) : scrypt, sessions, verrouillage, journal `audit_events` ; CLI `python -m opgrade.auth` |
 | `reports/` | Rapport PDF une page (ReportLab, FR/EN, QR code) et n° de certificat aléatoire ; page publique `/verify/…` optionnelle (`OPGRADE_PUBLIC_VERIFY`) |
 | `calibration/` | ChArUco (`charuco.py` : mire, détection, intrinsèques, échelle du plateau), couleur (`color.py`), stockage/activation (`store.py`). La calibration active corrige chaque capture |
+| `learning/` | Apprentissage : exemples = gradations terminées, réelles, calibrées, non marquées « essai » ; écarts machine/opérateur et note finale/note de référence (PSA, BGS, CGC…) ; barèmes réajustés (régression isotone) proposés comme **nouvelle version** des règles, appliquée par un admin (`data/rules/grading_rules.yaml`, historique dans `data/rules/history/`) ; export du jeu de données sans données client |
 | `customers/` | Commandes/lots (`orders.py` : statuts reçue → en cours → gradée → retournée) et Loi 25 (`privacy.py` : consentement versionné, export, anonymisation, conservation ; avis dans `rules/privacy.yaml`) |
 | `data/` | Modèles SQLAlchemy, session DB, données de base (types de cartes), mini-migration (ajout de colonnes) |
 | `api/` | Application FastAPI et routes |
@@ -121,3 +122,7 @@ utilisateurs/rôles + journal d'audit, rapport PDF + QR, multi-éclairage, admin
 - `cv2.distanceTransform` ne considère pas l'extérieur de l'image comme du fond : ajouter une
   bordure de 1 px à 0 avant (sinon distances fausses le long des bords droits).
 - Coins : ne jamais comparer à un rayon d'arrondi fixe, le mesurer sur la carte (`wear.py`).
+- Caméra : une seule utilisation à la fois (`Hardware.lock`) : capture, vue en direct, calibration.
+- lgpio écrit des fichiers dans son dossier de travail : `LG_WD` pointe vers le dossier de données (`pi.py`).
+- Apprentissage : ne jamais appliquer un barème appris sans validation admin ni nouvelle `version` ;
+  les sessions sans calibration (caméra à la main) sont exclues d'office.

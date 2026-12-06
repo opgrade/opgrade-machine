@@ -164,6 +164,15 @@ class CardIn(BaseModel):
     external_id: str | None = Field(default=None, max_length=100)
     reference_image_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
     notes: str | None = None
+    reference_company: Literal["PSA", "BGS", "CGC", "SGC", "TAG", "autre"] | None = None
+    reference_grade: float | None = Field(default=None, ge=1, le=10, multiple_of=0.5)
+    reference_cert: str | None = Field(default=None, max_length=30)
+
+    @model_validator(mode="after")
+    def _reference_complete(self) -> "CardIn":
+        if (self.reference_company is None) != (self.reference_grade is None):
+            raise ValueError("Note de référence : indiquer la compagnie ET la note.")
+        return self
 
 
 class CardOut(ORM, CardIn):
@@ -231,6 +240,7 @@ class SessionOut(ORM):
     calibration_id: int | None = None
     confidence: float | None
     needs_review: bool
+    training_excluded: bool | None = None
     explanation: list | None
     last_message: str | None
     created_at: datetime
@@ -256,6 +266,7 @@ class ReviewIn(BaseModel):
     surface: float = Grade
     centering_override: float | None = Field(default=None, ge=1, le=10, multiple_of=0.5)
     operator: str | None = None
+    training_excluded: bool = False
 
 
 class CandidateOut(BaseModel):
