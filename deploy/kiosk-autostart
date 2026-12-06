@@ -1,6 +1,9 @@
 # Écran tactile en mode kiosque (Raspberry Pi OS Bookworm ou plus récent, bureau labwc ; le navigateur s'appelle chromium-browser ou chromium selon la version).
 # Copier dans ~/.config/labwc/autostart de l'utilisateur de la session graphique.
 # Attend que le service réponde, puis ouvre l'interface en plein écran.
+# Taille de l'interface : 1 = 100 %, 0.8 = 80 % (plus petit), 1.2 = 120 % (plus gros).
+export OPGRADE_UI_SCALE="${OPGRADE_UI_SCALE:-0.8}"
 sh -c 'until curl -sf http://127.0.0.1:8000/api/status >/dev/null; do sleep 1; done; \
   $(command -v chromium-browser || command -v chromium) --kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
+  --force-device-scale-factor="$OPGRADE_UI_SCALE" \
   --overscroll-history-navigation=0 --password-store=basic http://127.0.0.1:8000/' &
