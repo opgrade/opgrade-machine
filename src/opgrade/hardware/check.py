@@ -51,7 +51,9 @@ def main(argv: list[str] | None = None) -> int:
         hardware = build_hardware(settings.simulation)
     except Exception as exc:  # missing picamera2/gpiozero, camera not detected, GPIO busy...
         print(f"ÉCHEC à l'initialisation du matériel : {type(exc).__name__}: {exc}", file=sys.stderr)
-        print("Vérifier : rpicam-hello --list-cameras ; câble caméra ; venv --system-site-packages.", file=sys.stderr)
+        print("Vérifier : caméra déjà utilisée par un autre programme (rpicam-hello encore ouvert, "
+              "service opgrade : sudo systemctl stop opgrade) ; rpicam-hello --list-cameras ; câble caméra ; "
+              "venv --system-site-packages.", file=sys.stderr)
         return 1
     info = getattr(hardware.camera, "info", None)
     if info:

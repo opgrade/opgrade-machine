@@ -55,8 +55,11 @@ sudo cp deploy/opgrade.env.example /etc/opgrade.env && sudo chmod 640 /etc/opgra
 ## 4. Vérification du matériel
 
 ```bash
-sudo -u opgrade env $(cat /etc/opgrade.env | grep -v '^#' | xargs) /opt/opgrade/.venv/bin/python -m opgrade.hardware.check
+sudo -u opgrade bash -c 'set -a; . /etc/opgrade.env; set +a; cd /opt/opgrade; exec .venv/bin/python -m opgrade.hardware.check'
 ```
+
+(Le fichier `/etc/opgrade.env` n'est lisible que par le groupe `opgrade` : il doit être lu
+*à l'intérieur* de `sudo -u opgrade`, pas par le shell de l'utilisateur courant.)
 
 - chaque éclairage doit s'allumer à tour de rôle (regarder la machine) ;
 - `diffuse` : luminosité moyenne 80–200, `clipped_%` < 1 ; sinon ajuster
@@ -74,7 +77,7 @@ mkdir -p ~/.config/labwc && cp /opt/opgrade/deploy/kiosk-autostart ~/.config/lab
 ```
 
 Au redémarrage, l'écran affiche **Configuration initiale** : créer le compte administrateur.
-(Sans écran : `sudo -u opgrade … python -m opgrade.auth create-admin --username patron`.)
+(Sans écran : `sudo -u opgrade bash -c 'set -a; . /etc/opgrade.env; set +a; cd /opt/opgrade; exec .venv/bin/python -m opgrade.auth create-admin --username patron'`.)
 
 ## 6. Calibration (Administration → Calibration)
 

@@ -102,6 +102,12 @@ class PiCamera(Camera):
 
 class GpioLighting(Lighting):
     def __init__(self, pins: dict[LightingMode, int] | None = None, brightness: float = 1.0) -> None:
+        # lgpio creates notification pipes (.lgd-nfy*) in its working directory, the current
+        # directory by default: /opt/opgrade is read-only for the service user, so point it at
+        # the data directory (LG_WD must be set before lgpio is loaded).
+        import tempfile
+
+        os.environ.setdefault("LG_WD", os.environ.get("OPGRADE_DATA_DIR") or tempfile.gettempdir())
         from gpiozero import PWMLED  # type: ignore[import-not-found]
 
         self.pins = pins or DEFAULT_LIGHT_PINS
